@@ -4,7 +4,7 @@
 
 **Thanx fork:**
 
-* Optional pre-send admission hook (`config.admission`): refuses a notification before any provider IO, fails closed on hook errors, records the refusal as a terminal failure and fires `notification_refused`. Adds the Redis `admission_ref` attribute and the in-memory `admission_context`.
+* Optional pre-send admission hook (`config.admission`): refuses a notification before any provider IO, fails closed on hook errors, records the refusal as a terminal failure and fires `notification_refused`. Adds the Redis `admission_ref` attribute and the in-memory `admission_context`. A GCM or ADM split retry copy keeps the `admission_ref` of its original notification, so the hook also decides for the copy.
 
 **Merged pull requests:**
 

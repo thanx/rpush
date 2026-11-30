@@ -48,6 +48,25 @@ describe Rpush::Daemon::Gcm::Delivery do
       perform_with_rescue
     end
 
+    context 'when the original notification has an admission reference', if: redis? do
+      let(:store) { Rpush::Daemon::Store::Redis.new }
+
+      it 'stores the same reference on the retry copy for the pre-send hook' do
+        notification.update!(registration_ids: %w(id_0 id_1 id_2), admission_ref: 'admission-ref-7')
+        copies = []
+        allow(store).to receive(:create_gcm_notification).and_wrap_original do |create, *args|
+          create.call(*args).tap { |copy| copies << copy }
+        end
+
+        perform_with_rescue
+
+        expect(copies.size).to eq(1)
+        stored = Rpush::Client::Redis::Notification.find(copies.first.id)
+        expect(stored.admission_ref).to eq('admission-ref-7')
+        expect(stored.registration_ids).to eq(%w(id_0 id_2))
+      end
+    end
+
     it 'raises a DeliveryError' do
       expect { perform }.to raise_error(Rpush::DeliveryError)
     end

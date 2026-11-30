@@ -185,6 +185,7 @@ describe Rpush::Daemon::Adm::Delivery do
         expect(attrs.keys).to include('collapse_key')
         expect(attrs.keys).to include('delay_while_idle')
         expect(attrs.keys).to include('app_id')
+        expect(attrs).not_to have_key('admission_ref')
 
         expect(reg_ids).to eq ['xyz']
         expect(deliver_after).to eq now + 1.hour
@@ -194,6 +195,30 @@ describe Rpush::Daemon::Adm::Delivery do
       expect(delivery).to receive(:mark_delivered)
 
       perform
+    end
+
+    context 'when the original notification has an admission reference', if: redis? do
+      let(:store) { Rpush::Daemon::Store::Redis.new }
+
+      it 'stores the same reference on the retry copy for the pre-send hook' do
+        notification.update!(admission_ref: 'admission-ref-7')
+        allow(response).to receive_messages(code: 200, body: JSON.dump('registrationID' => 'abc'))
+        adm_uri = URI.parse(format(Rpush::Daemon::Adm::Delivery::AMAZON_ADM_URL, 'abc'))
+        expect(http).to receive(:request).with(adm_uri, instance_of(Net::HTTP::Post)).and_return(response)
+        adm_uri = URI.parse(format(Rpush::Daemon::Adm::Delivery::AMAZON_ADM_URL, 'xyz'))
+        expect(http).to receive(:request).with(adm_uri, instance_of(Net::HTTP::Post)).and_return(rate_limited_response)
+        copies = []
+        allow(store).to receive(:create_adm_notification).and_wrap_original do |create, *args|
+          create.call(*args).tap { |copy| copies << copy }
+        end
+
+        perform
+
+        expect(copies.size).to eq(1)
+        stored = Rpush::Client::Redis::Notification.find(copies.first.id)
+        expect(stored.admission_ref).to eq('admission-ref-7')
+        expect(stored.registration_ids).to eq(['xyz'])
+      end
     end
   end
 

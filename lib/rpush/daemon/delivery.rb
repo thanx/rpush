@@ -10,6 +10,15 @@ module Rpush
         Admission.admit(notification, @batch)
       end
 
+      # A split retry copy keeps the admission reference of its original notification.
+      # The pre-send hook then decides if the copy can be sent. An unbound notification,
+      # or a client without admission_ref, gives no attribute and the copy is unchanged.
+      def admission_binding(notification)
+        return {} unless notification.respond_to?(:admission_ref) && !notification.admission_ref.nil?
+
+        { 'admission_ref' => notification.admission_ref }
+      end
+
       def mark_retryable(notification, deliver_after, error = nil)
         if notification.fail_after && notification.fail_after < Time.now
           @batch.mark_failed(notification, nil, "Notification failed to be delivered before #{notification.fail_after.strftime('%Y-%m-%d %H:%M:%S')}.")
