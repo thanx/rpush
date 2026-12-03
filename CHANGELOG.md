@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/rpush/rpush/tree/HEAD)
 
+**Thanx fork:**
+
+* Optional pre-send admission hook (`config.admission`): refuses a notification before any provider IO, fails closed on hook errors, records the refusal as a terminal failure and fires `notification_refused`. Adds the Redis `admission_ref` attribute and the in-memory `admission_context`. A GCM or ADM split retry copy keeps the `admission_ref` of its original notification, so the hook also decides for the copy. With a hook configured, the binary APNs connection does not write a batch again after a failed write: the batch is marked retryable, and the hook decides again for each notification before the next send.
+
 **Merged pull requests:**
 
 * Support for FCMv1 [\#620](https://github.com/rpush/rpush/pull/620) ([mirkode](https://github.com/mirkode)), [\#660](https://github.com/rpush/rpush/pull/660) ([AnilRh](https://github.com/AnilRh)) and [\#673](https://github.com/rpush/rpush/pull/673) ([SixiS](https://github.com/SixiS), [Henridv](https://github.com/Henridv) & [benlangfeld](https://github.com/benlangfeld))

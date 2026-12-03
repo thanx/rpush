@@ -233,6 +233,47 @@ describe Rpush::Daemon::TcpConnection do
     end
   end
 
+  describe "when the flush after a write fails" do
+    let(:error) { Errno::EPIPE.new('an message') }
+    let(:written) { [] }
+
+    before do
+      allow(connection).to receive(:sleep)
+      connection.connect
+      allow(ssl_socket).to receive(:write) { |data| written << data }
+      flushes = 0
+      allow(ssl_socket).to receive(:flush) { raise error if (flushes += 1) == 1 }
+    end
+
+    it "writes the data again after reconnecting without a pre-send admission hook" do
+      expect(connection).to receive(:reconnect).once
+      connection.write("frame")
+      expect(written).to eq(%w[frame frame])
+    end
+
+    context "with a pre-send admission hook" do
+      before { Rpush.config.admission = ->(_) { true } }
+
+      it "writes the admitted data once and raises a TcpConnectionError" do
+        expect do
+          connection.write("frame")
+        end.to raise_error(Rpush::Daemon::TcpConnectionError, "Connection 0 did not resend the data after a failed write, because a pre-send admission hook is configured (#{error.class.name}, #{error.message}).")
+        expect(written).to eq(%w[frame])
+      end
+
+      it "reconnects once for the next write, without waiting" do
+        expect(connection).to receive(:reconnect).once
+        expect(connection).not_to receive(:sleep)
+        expect { connection.write("frame") }.to raise_error(Rpush::Daemon::TcpConnectionError)
+      end
+
+      it "reflects the connection has been lost" do
+        expect(connection).to receive(:reflect).with(:tcp_connection_lost, app, error)
+        expect { connection.write("frame") }.to raise_error(Rpush::Daemon::TcpConnectionError)
+      end
+    end
+  end
+
   describe "when reconnecting" do
     before { connection.connect }
 

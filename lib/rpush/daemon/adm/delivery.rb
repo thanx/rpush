@@ -152,6 +152,7 @@ module Rpush
 
         def create_new_notification(response, registration_ids)
           attrs = { 'app_id' => @notification.app_id, 'collapse_key' => @notification.collapse_key, 'delay_while_idle' => @notification.delay_while_idle }
+          attrs.merge!(admission_binding(@notification))
           Rpush::Daemon.store.create_adm_notification(attrs, @notification.data, registration_ids, deliver_after_header(response), @notification.app)
         end
 
