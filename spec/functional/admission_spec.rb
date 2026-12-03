@@ -74,3 +74,65 @@ describe 'Pre-send admission' do
     end
   end
 end
+
+describe 'Pre-send admission on the binary APNs connection' do
+  let(:tcp_socket) { double(TCPSocket, setsockopt: nil, close: nil) }
+  let(:ssl_socket) { double(OpenSSL::SSL::SSLSocket, :sync= => nil, connect: nil, read: nil, close: nil) }
+  let(:io_double) { double(select: nil) }
+  let(:writes) { [] }
+  let(:notification) do
+    app = Rpush::Apns::App.new
+    app.certificate = TEST_CERT
+    app.name = 'admission-apns'
+    app.environment = 'sandbox'
+    app.save!
+    notification = Rpush::Apns::Notification.new
+    notification.app = app
+    notification.alert = 'test'
+    notification.device_token = 'a' * 108
+    notification.save!
+    notification
+  end
+
+  before do
+    stub_tcp_connection(tcp_socket, ssl_socket, io_double)
+    allow_any_instance_of(Rpush::Daemon::TcpConnection).to receive(:sleep)
+    allow(ssl_socket).to receive(:write) { |data| writes << data }
+    # The first write reaches the socket, then its flush fails.
+    flushes = 0
+    allow(ssl_socket).to receive(:flush) { raise Errno::EPIPE if (flushes += 1) == 1 }
+  end
+
+  it 'writes an admitted frame once after a failed flush, and asks the hook again before the next send' do
+    decisions = []
+    Rpush.config.admission = lambda do |n|
+      decisions << n.id
+      true
+    end
+    notification
+
+    Rpush.push
+
+    expect(writes.size).to eq(1)
+    expect(decisions).to eq([notification.id])
+    notification.reload
+    expect([notification.delivered, notification.failed]).to eq([false, false])
+    expect(notification.retries).to be > 0
+
+    Timecop.travel(notification.deliver_after + 1) { Rpush.push }
+
+    expect(writes.size).to eq(2)
+    expect(decisions).to eq([notification.id, notification.id])
+    expect(notification.reload.delivered).to be(true)
+  end
+
+  it 'still writes the frame again inside the connection without a hook' do
+    notification
+
+    Rpush.push
+
+    expect(writes.size).to eq(2)
+    expect(writes.uniq.size).to eq(1)
+    expect(notification.reload.delivered).to be(true)
+  end
+end

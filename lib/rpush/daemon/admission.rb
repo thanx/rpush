@@ -12,7 +12,10 @@ module Rpush
     # every notification is admitted and nothing else changes.
     #
     # Transports call this per notification, immediately before building that notification's
-    # request, on the dispatcher thread that will submit it.
+    # request, on the dispatcher thread that will submit it. One admission allows one send:
+    # after a failed write, a transport does not write the admitted bytes again on its own
+    # (see TcpConnection#write). The delivery marks the notification retryable instead, and
+    # the next dispatch asks the hook again.
     module Admission
       extend Reflectable
       extend Loggable
@@ -20,6 +23,10 @@ module Rpush
       REFUSED_DESCRIPTION = 'Refused before send'.freeze
       ERROR_REASON = 'admission_error'.freeze
       DEFAULT_REASON = 'refused'.freeze
+
+      def self.enabled?
+        !Rpush.config.admission.nil?
+      end
 
       def self.admit(notification, batch)
         hook = Rpush.config.admission

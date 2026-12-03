@@ -4,7 +4,7 @@
 
 **Thanx fork:**
 
-* Optional pre-send admission hook (`config.admission`): refuses a notification before any provider IO, fails closed on hook errors, records the refusal as a terminal failure and fires `notification_refused`. Adds the Redis `admission_ref` attribute and the in-memory `admission_context`. A GCM or ADM split retry copy keeps the `admission_ref` of its original notification, so the hook also decides for the copy.
+* Optional pre-send admission hook (`config.admission`): refuses a notification before any provider IO, fails closed on hook errors, records the refusal as a terminal failure and fires `notification_refused`. Adds the Redis `admission_ref` attribute and the in-memory `admission_context`. A GCM or ADM split retry copy keeps the `admission_ref` of its original notification, so the hook also decides for the copy. With a hook configured, the binary APNs connection does not write a batch again after a failed write: the batch is marked retryable, and the hook decides again for each notification before the next send.
 
 **Merged pull requests:**
 

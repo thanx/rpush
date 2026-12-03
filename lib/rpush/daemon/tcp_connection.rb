@@ -81,6 +81,15 @@ module Rpush
             reflect(:tcp_connection_lost, @app, e)
           end
 
+          # With a pre-send admission hook, each frame in `data` was admitted for one send. The
+          # failed write can have sent part of the data already, so it is not written again
+          # here. The connection is renewed for the next write and the caller gets the error:
+          # it marks the notifications retryable, and the hook decides again on the next dispatch.
+          if Admission.enabled?
+            reconnect_with_rescue
+            raise TcpConnectionError, "#{@app.name} did not resend the data after a failed write, because a pre-send admission hook is configured (#{e.class.name}, #{e.message})."
+          end
+
           if retry_count <= 3
             reconnect_with_rescue
             sleep 1
